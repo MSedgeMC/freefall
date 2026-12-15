@@ -327,9 +327,30 @@ def test_real_feed_github_hosts_ok(url):
 
 
 @pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com:not-a-port/x",
+        "https://github.com:99999999999/x",
+        "https://[::1/x",  # a bracket that never closes
+    ],
+)
+def test_real_feed_refuses_a_malformed_url(url):
+    # A URL the feed cannot parse is untrusted like any other: a refusal, never
+    # a ValueError out of urlsplit() or .port.
+    with pytest.raises(UpdateError, match="Refused"):
+        Feed().check_url(url)
+
+
+@pytest.mark.parametrize(
     "base", ["http://10.0.0.1:80", "https://127.0.0.1:443", "http://127.0.0.1", "http://evil.com:80"]
 )
 def test_test_feed_only_on_loopback(base):
+    with pytest.raises(UpdateError):
+        Feed.loopback(base)
+
+
+@pytest.mark.parametrize("base", ["http://127.0.0.1:not-a-port", "http://127.0.0.1:99999999999", "http://[::1/x"])
+def test_test_feed_refuses_a_malformed_url(base):
     with pytest.raises(UpdateError):
         Feed.loopback(base)
 
