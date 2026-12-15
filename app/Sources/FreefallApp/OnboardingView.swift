@@ -140,6 +140,12 @@ struct OnboardingView: View {
     var chosen: BrainLaunch.Provider { BrainLaunch.provider(named: state.provider) }
     var hasKey: Bool { chosen.keyAccount.map { KeychainStore.has(account: $0) } ?? true }
 
+    /// What the key field writes: a pasted key often ends in a newline from the
+    /// password manager, and a whitespace-only paste leaves the field empty.
+    var keyBinding: Binding<String> {
+        Binding(get: { keyDraft }, set: { keyDraft = APIKey.clean($0) })
+    }
+
     @ViewBuilder var modelPicker: some View {
         let _ = keySaved  // re-read the Keychain after Save
         HStack(spacing: 8) {
@@ -164,7 +170,7 @@ struct OnboardingView: View {
                     Spacer()
                     Button("Replace") { KeychainStore.delete(account: account); keySaved.toggle() }.buttonStyle(LinkButton())
                 } else {
-                    SecureField("Paste your \(chosen.name) key", text: $keyDraft).textFieldStyle(.roundedBorder)
+                    SecureField("Paste your \(chosen.name) key", text: keyBinding).textFieldStyle(.roundedBorder)
                         .onSubmit(saveKey)
                     Button("Save", action: saveKey).buttonStyle(SecondaryButton()).disabled(keyDraft.isEmpty)
                 }
@@ -185,7 +191,7 @@ struct OnboardingView: View {
 
     func saveKey() {
         guard let account = chosen.keyAccount else { return }
-        let k = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let k = APIKey.clean(keyDraft)
         guard !k.isEmpty else { return }
         _ = KeychainStore.save(k, account: account)
         keyDraft = ""

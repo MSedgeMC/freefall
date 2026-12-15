@@ -156,6 +156,12 @@ struct SettingsView: View {
     @State var replacing = false
     @State var saveFailed = false
 
+    /// Trims what lands in the key field: password managers add a newline and a
+    /// whitespace-only paste is no key, so Save stays disabled for it.
+    var keyBinding: Binding<String> {
+        Binding(get: { keyDraft }, set: { keyDraft = APIKey.clean($0) })
+    }
+
     var models: some View {
         Form {
             brainSection
@@ -174,9 +180,9 @@ struct SettingsView: View {
                     }
                 } else {
                     HStack {
-                        SecureField("Paste the key", text: $keyDraft)
+                        SecureField("Paste the key", text: keyBinding)
                         Button("Save") {
-                            saveFailed = !KeychainStore.save(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines), account: keyAccount)
+                            saveFailed = !KeychainStore.save(APIKey.clean(keyDraft), account: keyAccount)
                             guard !saveFailed else { return }
                             replacing = false
                             keyDraft = ""
