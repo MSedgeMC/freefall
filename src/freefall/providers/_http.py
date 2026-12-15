@@ -1,6 +1,7 @@
 """Small shared HTTP helpers for adapters (httpx only, no vendor SDKs)."""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any, AsyncIterator
 
@@ -11,22 +12,31 @@ from .base import ProviderError, StreamTiming
 DEFAULT_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=30.0, pool=10.0)
 USER_AGENT = "freefall/0.1"
 
-_clients: dict[str, httpx.AsyncClient] = {}
+# base URL -> (event loop, pooled client). An httpx.AsyncClient belongs to
+# the loop that first used it (its pool holds loop-owned sockets and locks),
+# so a client from a finished loop must never be handed to the next one: the
+# CLI runs several asyncio.run() blocks in one process.
+_clients: dict[str, tuple[asyncio.AbstractEventLoop, httpx.AsyncClient]] = {}
 
 
 def client(base_url: str = "") -> httpx.AsyncClient:
-    """One pooled client per base URL so TLS sessions are reused across turns."""
-    c = _clients.get(base_url)
-    if c is None or c.is_closed:
+    """One pooled client per base URL and event loop so TLS sessions are reused."""
+    loop = asyncio.get_running_loop()
+    entry = _clients.get(base_url)
+    if entry is None or entry[0] is not loop or entry[1].is_closed:
         c = httpx.AsyncClient(timeout=DEFAULT_TIMEOUT, headers={"user-agent": USER_AGENT})
-        _clients[base_url] = c
+        _clients[base_url] = (loop, c)
+    else:
+        c = entry[1]
     return c
 
 
 async def aclose_all() -> None:
-    for c in list(_clients.values()):
-        await c.aclose()
-    _clients.clear()
+    """Close this loop's pooled clients. Clients from another loop cannot be
+    closed safely from here; they are dropped and reclaimed by the GC."""
+    loop = asyncio.get_running_loop()
+    for key in [k for k, (owner, _) in _clients.items() if owner is loop]:
+        await _clients.pop(key)[1].aclose()
 
 
 def _safe_error_text(body: bytes, limit: int = 400) -> str:
