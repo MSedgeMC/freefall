@@ -53,6 +53,24 @@ CONFIG_PATHS = [
 ]
 
 
+def private_dir(path: str | Path) -> Path:
+    """Create *path* owner-only (0700) and return it.
+
+    A directory made by ``mkdir`` is filtered by the umask, so a new one is
+    chmod'ed once it exists. An existing directory keeps its mode: that mode
+    may be the user's choice, and the caller decides whether to refuse it.
+    """
+    path = Path(path)
+    try:
+        path.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        if not path.is_dir():
+            raise
+    else:
+        os.chmod(path, 0o700)
+    return path
+
+
 @dataclass
 class Config:
     provider: str = "openrouter:google/gemini-3.1-flash-lite"

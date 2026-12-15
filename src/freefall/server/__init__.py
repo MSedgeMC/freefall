@@ -9,13 +9,13 @@ from pathlib import Path
 from websockets.asyncio.server import serve as listen
 from websockets.exceptions import ConnectionClosed
 
+from ..config import private_dir
 from .dispatch import DryRunOnly
 from .session import Session
 
 
 def socket_path(port):
-    directory = Path.home() / ".freefall"
-    directory.mkdir(mode=0o700, exist_ok=True)
+    directory = private_dir(Path.home() / ".freefall")
     info = directory.stat()
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError("~/.freefall must be private (0700)")
