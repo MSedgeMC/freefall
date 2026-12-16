@@ -200,6 +200,17 @@ def test_hold_applies_flags_to_clicks_and_release_all():
 def test_type_chunks_and_scroll_direction():
     evs = plan('type "' + "x" * 45 + '"')
     assert [len(e.text) for e in evs] == [20, 20, 5]
+
+
+def test_type_chunks_count_utf16_units_not_code_points():
+    # A Quartz keyboard event carries at most 20 UTF-16 units, so an astral
+    # character (two units) must leave room for one less character in a chunk.
+    text = "a" * 19 + "😀" + "b" * 3
+    evs = plan('type "' + text + '"')
+    units = [len(e.text.encode("utf-16-le")) // 2 for e in evs]
+    assert units == [19, 5]
+    assert max(units) <= 20
+    assert "".join(e.text for e in evs) == text
     sc = plan("scroll 10 10 0 400")[1]
     assert sc.kind == "scroll" and sc.dy < 0  # positive DY = scroll down = negative wheel
     assert plan("scroll 10 10 0 -5")[1].dy == 1

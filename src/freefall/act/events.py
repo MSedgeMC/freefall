@@ -70,6 +70,25 @@ SCROLL_PX_PER_LINE = 40
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
+def _type_chunks(text: str) -> list[str]:
+    """Split typed text into events of at most TYPE_CHUNK UTF-16 units.
+
+    Counting code points is not enough: an astral character (an emoji, say)
+    is one code point but two UTF-16 units, and a longer chunk is silently
+    truncated by Quartz. A character is never split from its pair."""
+    chunks: list[str] = []
+    start = units = 0
+    for i, ch in enumerate(text):
+        n = len(ch.encode("utf-16-le")) // 2
+        if units + n > TYPE_CHUNK:
+            chunks.append(text[start:i])
+            start, units = i, 0
+        units += n
+    if start < len(text):
+        chunks.append(text[start:])
+    return chunks
+
+
 def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
     """Translate one command. Mutates `held` for hold/release."""
     a = cmd.args
@@ -119,10 +138,7 @@ def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[
 
     if v == "type":
         text = a["text"]
-        evs = []
-        for i in range(0, len(text), TYPE_CHUNK):
-            evs.append(OSEvent("unicode", text=text[i : i + TYPE_CHUNK], flags=f))
-        return evs
+        return [OSEvent("unicode", text=chunk, flags=f) for chunk in _type_chunks(text)]
 
     if v == "press":
         keys = a["keys"]
