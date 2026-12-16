@@ -105,10 +105,12 @@ class Lane:
             last = self.cursor
             if last is None or abs(last[0] - x) + abs(last[1] - y) >= MOVE_MIN_PX:
                 out.append(f"move {x} {y}")
-                # Only a sent move changes where the pointer really is; a
-                # dropped step must stay measured from the last one sent.
+                # A dropped step must stay measured from the last point
+                # the pointer really reached.
                 self.cursor = (x, y)
-        else:
+        if g.kind not in {"move", "hold"}:
+            # A click, double, right click, scroll or release moves the pointer
+            # too; a hold only presses the button where it already is.
             self.cursor = (x, y)
         self.sent.extend(out)
         return out
