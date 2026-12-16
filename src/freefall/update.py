@@ -104,9 +104,16 @@ class Feed:
         return f"{self.download_base}/{self.repo}/releases/download/{tag}/{name}"
 
     def check_url(self, url: str) -> None:
-        parts = urlsplit(url)
-        host = (parts.hostname or "").lower()
-        netloc = host if parts.port is None else f"{host}:{parts.port}"
+        try:
+            parts = urlsplit(url)
+            host = (parts.hostname or "").lower()
+            port = parts.port  # a malformed port is a refusal, not a crash
+        except ValueError:
+            # urlsplit raises on an unmatched IPv6 bracket, and .port on a
+            # port that is not a number: a URL this build cannot read is
+            # refused like any other untrusted one.
+            raise UpdateError("Refused a malformed download URL: updates come only from GitHub over HTTPS.") from None
+        netloc = host if port is None else f"{host}:{port}"
         if parts.scheme != self.scheme or netloc not in self.allowed or parts.username or parts.password:
             raise UpdateError(
                 f"Refused a download from {parts.scheme}://{netloc or '?'}: updates come only from GitHub over HTTPS."
@@ -115,15 +122,17 @@ class Feed:
     @classmethod
     def loopback(cls, base: str, keys_file: Path | None = None, repo: str = FEED_REPO) -> "Feed":
         """A fake GitHub on this machine (tests). Refuses any other address."""
-        parts = urlsplit(base.rstrip("/"))
-        host = (parts.hostname or "").lower()
         try:
+            parts = urlsplit(base.rstrip("/"))
+            host = (parts.hostname or "").lower()
+            port = parts.port
             loop = host == "localhost" or ipaddress.ip_address(host).is_loopback
+            ok = parts.scheme == "http" and loop and port is not None
         except ValueError:
-            loop = False
-        if parts.scheme != "http" or not loop or parts.port is None:
+            ok = False
+        if not ok:
             raise UpdateError(f"{TEST_FEED_ENV} must be http://127.0.0.1:PORT, got {base!r}")
-        netloc = f"{host}:{parts.port}"
+        netloc = f"{host}:{port}"
         root = f"http://{netloc}"
         return cls(
             repo=repo,
