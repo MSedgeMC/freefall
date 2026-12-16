@@ -323,3 +323,12 @@ def test_input_monitor_logic():
     assert not ks.stopped
     mon.handle("key_down", ESC_KEYCODE, tagged=False, now=3.2)
     assert ks.stopped and killed == [1]
+
+
+def test_type_chunks_count_utf16_units():
+    # CGEventKeyboardSetUnicodeString takes at most 20 UTF-16 units, so a
+    # chunk of 20 astral characters (two units each) is too long.
+    text = "\U0001f600" * 15 + "a"
+    evs = [e for e in plan(f'type "{text}"') if e.kind == "unicode"]
+    assert "".join(e.text for e in evs) == text
+    assert all(len(e.text.encode("utf-16-le")) // 2 <= 20 for e in evs)
