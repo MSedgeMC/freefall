@@ -205,6 +205,13 @@ def test_type_chunks_and_scroll_direction():
     assert plan("scroll 10 10 0 -5")[1].dy == 1
 
 
+def test_type_chunks_by_utf16_units_not_characters():
+    text = "😀" * 20
+    evs = plan('type "' + text + '"')
+    assert "".join(e.text for e in evs) == text
+    assert all(len(e.text.encode("utf-16-le")) // 2 <= 20 for e in evs)
+
+
 def test_drag_has_down_moves_up():
     kinds = [e.kind for e in plan("drag 0 0 100 100") if e.kind != "sleep"]
     assert kinds[0] == "mouse_move" and kinds[1] == "mouse_down" and kinds[-1] == "mouse_up"
