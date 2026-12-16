@@ -66,6 +66,15 @@ def test_frame_guard_drops_new_sizes_until_it_learns_their_rects():
     assert g.unknown is None and g(jpeg(app_only)) and not g(jpeg(whole_screen))
 
 
+def test_no_window_rects_for_a_learned_size_stops_trusting_the_old_ones():
+    g = FrameGuard([[250, 150, 130, 130]], size=(400, 300))
+    assert g(jpeg(app_only))
+    g.learn([400, 300], [])  # the target app has no window at this frame size any more
+    assert not g(jpeg(app_only)) and g.unknown == (400, 300) and not g.tripped
+    g.learn([400, 300], [[250, 150, 130, 130]])
+    assert g(jpeg(app_only))
+
+
 def test_frames_held_over_two_seconds_trip_the_guard(monkeypatch):
     import freefall.privacy as privacy
 

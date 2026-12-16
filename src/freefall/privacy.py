@@ -103,11 +103,23 @@ class FrameGuard:
         return bool(self.tripped)
 
     def learn(self, size, rects) -> None:
+        if not (isinstance(size, (list, tuple)) and len(size) == 2):
+            return
+        try:
+            key = (int(size[0]), int(size[1]))
+        except (TypeError, ValueError):
+            return
         r = _rects(rects)
-        if r and isinstance(size, (list, tuple)) and len(size) == 2:
-            self.by_size[(int(size[0]), int(size[1]))] = r
-            if self.unknown == tuple(size):
+        if r:
+            self.by_size[key] = r
+            if self.unknown == key:
                 self.unknown = None
+        else:
+            # AX says the target has no window at this size: the old rects no
+            # longer say what the target is, and trusting them would pass
+            # another app's frame where it used to be. Fail closed instead
+            # (frames of this size are held, then trip the guard).
+            self.by_size.pop(key, None)
 
     def __call__(self, jpeg: bytes) -> bool:
         if self.tripped:
