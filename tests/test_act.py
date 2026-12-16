@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from freefall.act.events import HeldState, plan_events, release_all
+from freefall.act.events import TYPE_CHUNK, HeldState, plan_events, release_all
 from freefall.act.executor import Executor
 from freefall.act.interrupt import ESC_KEYCODE, UserInputMonitor
 from freefall.act.keys import KEY_CODES, MODIFIER_FLAGS, parse_combo
@@ -325,3 +325,12 @@ def test_input_monitor_logic():
     assert not ks.stopped
     mon.handle("key_down", ESC_KEYCODE, tagged=False, now=3.2)
     assert ks.stopped and killed == [1]
+
+
+def test_type_chunks_count_utf16_units():
+    # TYPE_CHUNK bounds each CGEventKeyboardSetUnicodeString call in UTF-16
+    # units, so an astral character (a surrogate pair) counts as two.
+    text = "\U0001F600" * 21
+    evs = plan('type "' + text + '"')
+    assert "".join(e.text for e in evs) == text
+    assert [len(e.text.encode("utf-16-le")) // 2 for e in evs] == [TYPE_CHUNK, TYPE_CHUNK, 2]

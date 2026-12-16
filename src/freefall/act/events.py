@@ -3,6 +3,7 @@ what live mode would post."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from ..commands import Command
@@ -70,6 +71,22 @@ SCROLL_PX_PER_LINE = 40
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
+def type_chunks(text: str, limit: int = TYPE_CHUNK) -> Iterator[str]:
+    """`text` in pieces of at most `limit` UTF-16 code units, never between a
+    surrogate pair: a character outside the BMP counts as two."""
+    chunk: list[str] = []
+    units = 0
+    for ch in text:
+        n = 2 if ord(ch) > 0xFFFF else 1
+        if chunk and units + n > limit:
+            yield "".join(chunk)
+            chunk, units = [], 0
+        chunk.append(ch)
+        units += n
+    if chunk:
+        yield "".join(chunk)
+
+
 def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
     """Translate one command. Mutates `held` for hold/release."""
     a = cmd.args
@@ -119,10 +136,7 @@ def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[
 
     if v == "type":
         text = a["text"]
-        evs = []
-        for i in range(0, len(text), TYPE_CHUNK):
-            evs.append(OSEvent("unicode", text=text[i : i + TYPE_CHUNK], flags=f))
-        return evs
+        return [OSEvent("unicode", text=part, flags=f) for part in type_chunks(text)]
 
     if v == "press":
         keys = a["keys"]
