@@ -70,6 +70,21 @@ SCROLL_PX_PER_LINE = 40
 TYPE_CHUNK = 20  # CGEventKeyboardSetUnicodeString handles up to 20 UTF-16 units
 
 
+def type_chunks(text: str, limit: int = TYPE_CHUNK):
+    """Split text into chunks of at most `limit` UTF-16 units, never inside a character."""
+    chunk: list[str] = []
+    units = 0
+    for ch in text:
+        size = len(ch.encode("utf-16-le")) // 2
+        if chunk and units + size > limit:
+            yield "".join(chunk)
+            chunk, units = [], 0
+        chunk.append(ch)
+        units += size
+    if chunk:
+        yield "".join(chunk)
+
+
 def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[OSEvent]:
     """Translate one command. Mutates `held` for hold/release."""
     a = cmd.args
@@ -118,11 +133,7 @@ def plan_events(cmd: Command, mapping: Mapping | None, held: HeldState) -> list[
         return [OSEvent("mouse_move", x, y, flags=f), OSEvent("scroll", x, y, dx=lines_x, dy=lines_y, flags=f)]
 
     if v == "type":
-        text = a["text"]
-        evs = []
-        for i in range(0, len(text), TYPE_CHUNK):
-            evs.append(OSEvent("unicode", text=text[i : i + TYPE_CHUNK], flags=f))
-        return evs
+        return [OSEvent("unicode", text=part, flags=f) for part in type_chunks(a["text"])]
 
     if v == "press":
         keys = a["keys"]
