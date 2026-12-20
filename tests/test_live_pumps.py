@@ -3,6 +3,7 @@
 Otherwise Live stays "on" while nothing is heard or seen any more, and the
 exception is only gathered (and swallowed) when the session is closed.
 """
+
 import asyncio
 
 from freefall.config import Config
@@ -54,10 +55,10 @@ class FailingBackend:
 def _run(fail: str) -> LiveAgent:
     async def run():
         s = Session(Config(provider="fake:scripted", decider="local"))
-        agent = LiveAgent(s, FailingBackend(fail), Resolver(None, None, lambda: None), None)
-        s.live = agent
-        await agent.start()
         try:
+            agent = LiveAgent(s, FailingBackend(fail), Resolver(None, None, lambda: None), None)
+            s.live = agent
+            await agent.start()
             for _ in range(200):  # before the fix this never ends and the assert fails
                 if s.live is None:
                     break
@@ -65,8 +66,7 @@ def _run(fail: str) -> LiveAgent:
             assert s.live is None, "the dead pump left Live running"
             assert any("broke" in e for e in agent.metrics.errors), agent.metrics.errors
         finally:
-            if s.live is not None:
-                await agent.close()
+            await s.close()
         return agent
 
     return asyncio.run(run())
@@ -80,10 +80,10 @@ def test_a_dead_event_pump_ends_the_live_session():
 def test_a_dead_audio_pump_ends_the_live_session():
     async def run():
         s = Session(Config(provider="fake:scripted", decider="local"))
-        agent = LiveAgent(s, FailingBackend("audio"), Resolver(None, None, lambda: None), None)
-        s.live = agent
-        await agent.start()
         try:
+            agent = LiveAgent(s, FailingBackend("audio"), Resolver(None, None, lambda: None), None)
+            s.live = agent
+            await agent.start()
             agent.audio_q.put_nowait(b"\0\0")  # the send fails as soon as it is dequeued
             for _ in range(200):
                 if s.live is None:
@@ -92,7 +92,6 @@ def test_a_dead_audio_pump_ends_the_live_session():
             assert s.live is None, "the dead pump left Live running"
             assert any("audio send broke" in e for e in agent.metrics.errors), agent.metrics.errors
         finally:
-            if s.live is not None:
-                await agent.close()
+            await s.close()
 
     asyncio.run(run())
